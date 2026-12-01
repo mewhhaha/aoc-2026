@@ -25,7 +25,7 @@ io solve (input: Text): U64 =>
           [$Id (a, _), $Id (b, _), $Id (c, _), ...] => a * b * c
           _ => @panic "wops"
 
-  return U32.to_u64 sum
+  return from sum
 
 io sample_matches (input: Text): Bool =>
   return solve input == expected_sample
