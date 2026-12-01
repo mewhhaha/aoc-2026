@@ -6,3 +6,6 @@ io solve (input: Text): U64 =>
 
 io sample_matches (input: Text): Bool =>
   return solve input == expected_sample
+
+io sample_expected (): U64 =>
+  return expected_sample

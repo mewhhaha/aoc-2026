@@ -68,13 +68,23 @@ test_sample() {
         printf 'SKIP %s (empty or missing)\n' "$label"
         return 0
     fi
-    result=$(run_with_input "$1/solve.sq" sample_matches "$sample") || return
-    if [ "$result" = true ]; then
-        printf 'PASS %s\n' "$label"
-    else
-        printf 'FAIL %s (answer differs from expected_sample)\n' "$label" >&2
-        return 1
-    fi
+    solver="$1/solve.sq"
+    result=$(run_with_input "$solver" sample_matches "$sample") || return
+    case "$result" in
+        true)
+            printf 'PASS %s\n' "$label"
+            ;;
+        false)
+            actual=$(run_with_input "$solver" solve "$sample") || return
+            expected=$("$squid" run "$solver" sample_expected) || return
+            printf 'FAIL %s (got %s, expected %s)\n' "$label" "$actual" "$expected" >&2
+            return 1
+            ;;
+        *)
+            printf 'FAIL %s (sample_matches returned %s, expected a boolean)\n' "$label" "$result" >&2
+            return 1
+            ;;
+    esac
 }
 
 if [ "$1" = test ]; then
