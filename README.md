@@ -1,7 +1,8 @@
 # Advent of Code 2026 in Squid
 
-Each day from `01` through `12` has a starter for both parts. Both parts read
-the same puzzle input and have their own sample input.
+Each day from `01` through `12` has a [Squid](https://github.com/mewhhaha/squid-lang)
+starter for both parts. Both parts read the same puzzle input and have their own
+sample input.
 
 ```text
 days/01/
@@ -19,14 +20,15 @@ create any missing text files.
 
 ## Set up Squid
 
-`./aoc` uses the release CLI from `../squid`, or `../squid-lang` if `../squid`
-is absent. Set `SQUID_DIR` to use a different local checkout. If your checkout
-already has a release CLI and compiler, you can start immediately. Otherwise,
-run these commands from the Squid checkout.
+Clone the [Squid repository](https://github.com/mewhhaha/squid-lang) and follow its
+[build-from-source instructions](https://github.com/mewhhaha/squid-lang#build-from-source)
+to build the compiler and release CLI.
+
+Set `SQUID_DIR` to the absolute path of your Squid checkout before running
+`just run` or `just test` from this repository.
 
 ```sh
-sh compiler-goose/build.sh --release
-cargo build --release --locked --manifest-path tools/squid-cli/Cargo.toml
+export SQUID_DIR=/path/to/squid-lang
 ```
 
 ## Start a day
