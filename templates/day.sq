@@ -1,0 +1,16 @@
+import * as text from "std/text"
+
+// Replace these example bodies with the puzzle solutions.
+io part1 (input: Text): U32 => input.length
+
+io part2 (input: Text): U32 =>
+  let count: U32 = 0
+  for _ in text.lines input:
+    count := self + 1
+  return count
+
+test "part 1: counts characters":
+  return part1 "red\nblue\n" == 9
+
+test "part 2: counts lines":
+  return part2 "red\nblue\n" == 2

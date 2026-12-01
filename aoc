@@ -1,0 +1,74 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    printf '%s\n' \
+        'Usage: ./aoc run DAY-PART [INPUT_FILE]' \
+        '       ./aoc run DAY [PART] [INPUT_FILE]' \
+        '       ./aoc test [DAY[-PART]]' \
+        '       ./aoc test DAY PART'
+}
+
+if [ "$#" -eq 1 ] && [ "$1" = --help ]; then
+    usage
+    exit 0
+fi
+
+# Normalize DAY-PART to separate day and part arguments.
+case "${2:-}" in
+    *-*)
+        command=$1
+        target=$2
+        shift 2
+        set -- "$command" "${target%%-*}" "${target#*-}" "$@"
+        ;;
+esac
+
+case "${1:-}:$#" in
+    run:2|run:3|run:4|test:1|test:2|test:3) ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+target="$root/days"
+if [ "$#" -ge 2 ]; then
+    case "$2" in
+        [1-9]) target="$target/0$2" ;;
+        0[1-9]|1[0-2]) target="$target/$2" ;;
+        *) printf 'Expected a day from 1 to 12, got %s.\n' "$2" >&2; exit 2 ;;
+    esac
+fi
+
+part=${3-1}
+case "$part" in
+    1|2) ;;
+    *) printf 'Expected part 1 or 2, got %s.\n' "$part" >&2; exit 2 ;;
+esac
+
+squid_dir=${SQUID_DIR:-"$root/../squid"}
+if [ -z "${SQUID_DIR:-}" ] && [ ! -d "$squid_dir" ]; then
+    squid_dir="$root/../squid-lang"
+fi
+squid="$squid_dir/tools/squid-cli/target/release/squid"
+if [ ! -x "$squid" ]; then
+    printf 'Squid CLI not found at %s. See README.md for build steps.\n' "$squid" >&2
+    exit 1
+fi
+
+if [ "$1" = test ]; then
+    if [ "$#" -eq 3 ]; then
+        exec "$squid" test "$target" --filter "part $part:"
+    fi
+    exec "$squid" test "$target"
+fi
+
+solution="$target/solve.sq"
+if [ ! -f "$solution" ]; then
+    printf 'No solution at %s. Copy templates/day.sq to get started.\n' "$solution" >&2
+    exit 1
+fi
+
+input_file=${4:-"$target/input.txt"}
+# Keep trailing newlines through command substitution and pass raw Squid Text.
+input=$(cat < "$input_file" && printf '.')
+exec "$squid" run "$solution" "part$part" "\"${input%.}\""
