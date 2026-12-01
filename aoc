@@ -55,20 +55,40 @@ if [ ! -x "$squid" ]; then
     exit 1
 fi
 
-if [ "$1" = test ]; then
-    if [ "$#" -eq 3 ]; then
-        exec "$squid" test "$target" --filter "part $part:"
+run_with_input() (
+    # Keep trailing newlines through command substitution and pass raw Squid Text.
+    input=$(cat < "$3" && printf '.') || exit
+    exec "$squid" run "$1" "$2" "\"${input%.}\""
+)
+
+test_sample() {
+    sample="$1/test.txt"
+    label=${sample#"$root/"}
+    if [ ! -s "$sample" ]; then
+        printf 'SKIP %s (empty or missing)\n' "$label"
+        return 0
     fi
-    exec "$squid" test "$target"
+    result=$(run_with_input "$1/solve.sq" sample_matches "$sample") || return
+    if [ "$result" = true ]; then
+        printf 'PASS %s\n' "$label"
+    else
+        printf 'FAIL %s (answer differs from expected_sample)\n' "$label" >&2
+        return 1
+    fi
+}
+
+if [ "$1" = test ]; then
+    case "$#" in
+        1) set -- "$target"/[0-9][0-9]/part[12] ;;
+        2) set -- "$target"/part[12] ;;
+        3) target="$target/part$part"; set -- "$target" ;;
+    esac
+    status=0
+    for part_dir do
+        test_sample "$part_dir" || status=1
+    done
+    "$squid" test "$target" || status=1
+    exit "$status"
 fi
 
-solution="$target/solve.sq"
-if [ ! -f "$solution" ]; then
-    printf 'No solution at %s. Copy templates/day.sq to get started.\n' "$solution" >&2
-    exit 1
-fi
-
-input_file=${4:-"$target/input.txt"}
-# Keep trailing newlines through command substitution and pass raw Squid Text.
-input=$(cat < "$input_file" && printf '.')
-exec "$squid" run "$solution" "part$part" "\"${input%.}\""
+run_with_input "$target/part$part/solve.sq" solve "${4:-"$target/input.txt"}"

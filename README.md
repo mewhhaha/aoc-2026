@@ -1,9 +1,21 @@
 # Advent of Code 2026 in Squid
 
-Each day has a directory under `days/`, from `01` through `12`. Put the solution
-in `solve.sq`, keep its Squid `test` blocks alongside the code, and save your
-personal puzzle input as `input.txt`. Git ignores these input files. Use
-small, self-written test cases in the repository.
+Each day from `01` through `12` has a starter for both parts. Both parts read
+the same puzzle input and have their own sample input.
+
+```text
+days/01/
+  input.txt
+  part1/
+    solve.sq
+    test.txt
+  part2/
+    solve.sq
+    test.txt
+```
+
+Git ignores `input.txt` and `test.txt`. Run `just init` after a fresh clone to
+create any missing text files.
 
 ## Set up Squid
 
@@ -19,17 +31,17 @@ cargo build --release --locked --manifest-path tools/squid-cli/Cargo.toml
 
 ## Start a day
 
-From this repository, copy the starter and replace the example bodies and tests.
-Each part takes the full input as `Text` and returns its answer. The starter
-uses `U32` results, which you can change to match the puzzle. Start test names
-with `part 1:` or `part 2:` so `just test DAY-PART` can select them.
+Implement `solve` in the part's `solve.sq`, paste a sample into its `test.txt`,
+and set `expected_sample` in `solve.sq` to the sample's answer. The starter
+takes `Text` and returns `U64`. You can change the answer type and comparison
+to fit the puzzle. A sample check skips an empty file. You can also add native
+Squid `test` blocks alongside each part's solution.
 
 ```sh
-cp templates/day.sq days/01/solve.sq
 just test 1-1                         # Day 1, part 1
 just test 1-2                         # Day 1, part 2
 just test 1                           # All tests for day 1
-just test                             # All days with Squid tests
+just test                             # All days
 ```
 
 Save your puzzle input to `days/01/input.txt`, then run either part. The runner
@@ -40,5 +52,5 @@ limit.
 ```sh
 just run 1-1                          # Part 1 with days/01/input.txt
 just run 1-2                          # Part 2 with days/01/input.txt
-just run 1-1 /tmp/example.txt         # Part 1 with another input file
+just run 1-1 days/01/part1/test.txt    # Show the answer for the sample
 ```
