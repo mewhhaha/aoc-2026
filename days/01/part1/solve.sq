@@ -7,18 +7,18 @@ const expected_sample: U64 = 186276
 type Id is data = $Id { id: U32, count: U32 }
 
 const Id.Ord: Ord Id = {
-    less: func left -> right => return left.count < right.count
+    less: func left -> right => return left.count > right.count
   }
 
 io solve (input: Text): U64 =>
-  let ns = array.generate 1000 $ func i => return $Id { id: i, count: 0 }
+  let ns: #[1000; Id] = array.generate 1000 $ func i => return $Id { id: i, count: 0 }
   for $Some i in #[parse_u32 line | line <- lines input]:
+    if i >= ns.length:
+      continue
     ns[i].count := self + 1
-  let sum = case sort ns of
-          [..., a, b, c] => a.id * b.id * c.id
-          _ => @panic "wops"
 
-  return from sum
+  let [a, b, c, ...] = sort ns
+  return from (a.id * b.id * c.id)
 
 io sample_matches (input: Text): Bool =>
   return solve input == expected_sample

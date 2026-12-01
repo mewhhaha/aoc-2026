@@ -16,6 +16,8 @@ io solve (input: Text): U64 =>
     let $Some id = parse_u32 line else:
       @panic "Expected a numeric ID"
     if let $Some index = map.u32_get id index_by_id:
+      if index >= frequencies.length:
+        @panic "Frequency index is missing"
       let count = frequencies[index].count + 1
       frequencies := @array.set self index ($Frequency { id, count })
     else:
@@ -23,7 +25,7 @@ io solve (input: Text): U64 =>
       frequencies := @storage.push self ($Frequency { id, count: 1 })
 
   let [a, b, c, ...] = sort frequencies else:
-    @panic "Expected at least three distinct IDs"
+    return 0
   return U32.to_u64 a.id * U32.to_u64 b.id * U32.to_u64 c.id
 
 io sample_matches (input: Text): Bool =>

@@ -10,22 +10,18 @@ const Id.Ord: Ord Id = {
     less: func left -> right => do:
       let $Id (_, left_count) = left
       let $Id (_, right_count) = right
-      return left_count < right_count
+      return left_count != 0 and (right_count == 0 or left_count < right_count)
   }
 
 io solve (input: Text): U64 =>
-  let ns = array.generate 1000 $ func i => return $Id { id: i, count: 0 }
+  let ns: #[1000; Id] = array.generate 1000 $ func i => return $Id { id: i, count: 0 }
   for $Some i in #[parse_u32 line | line <- lines input]:
+    if i >= ns.length:
+      continue
     ns[i].count := self + 1
 
-  let not_zero = func a => return a.count != 0
-  let sorted = sort ns |> array.filter not_zero
-  
-  let sum = case sorted of
-          [$Id (a, _), $Id (b, _), $Id (c, _), ...] => a * b * c
-          _ => @panic "wops"
-
-  return from sum
+  let [a, b, c, ...] = sort ns
+  return from (a.id * b.id * c.id)
 
 io sample_matches (input: Text): Bool =>
   return solve input == expected_sample
