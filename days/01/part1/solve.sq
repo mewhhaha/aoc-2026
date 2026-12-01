@@ -1,8 +1,33 @@
-const expected_sample: U64 = 0
+import { lines, parse_u32 } from "std/text"
+import { Ord, sort, reverse } from "std/sort"
+import * as array from "std/array"
+
+const expected_sample: U64 = 186276
+
+type Id is data = $Id (U32, U64)
+
+const Id.Ord: Ord Id = {
+    less: func left -> right => do:
+      let $Id (_, left_count) = left
+      let $Id (_, right_count) = right
+      return left_count < right_count
+  }
 
 io solve (input: Text): U64 =>
-  // TODO: Solve this part.
-  return 0
+  let ns = array.generate 1000 $ func i => return $Id (i, 0)
+  for l in #[parse_u32 line | line <- lines input]:
+    let $Some i = l else:
+        @panic "wops"
+
+    let $Id (_, n) = ns[i]
+    ns[i] := $Id (i, n + 1)
+
+  let sorted = sort ns |> reverse
+  let sum = case sorted of
+          [$Id (a, _), $Id (b, _), $Id (c, _), ...] => a * b * c
+          _ => @panic "wops"
+
+  return U32.to_u64 sum
 
 io sample_matches (input: Text): Bool =>
   return solve input == expected_sample
