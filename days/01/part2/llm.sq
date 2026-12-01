@@ -1,0 +1,33 @@
+import * as map from "std/map"
+import { Ord, sort } from "std/sort"
+import { lines, parse_u32 } from "std/text"
+
+const expected_sample: U64 = 193050
+
+type Frequency is data = $Frequency { id: U32, count: U32 }
+const Frequency.Ord: Ord Frequency = {
+  less: func a -> b => return a.count < b.count or (a.count == b.count and a.id < b.id)
+}
+
+io solve (input: Text): U64 =>
+  let index_by_id = map.u32_with_capacity 0
+  let frequencies: #[Frequency] = #[]
+  for line in lines input:
+    let $Some id = parse_u32 line else:
+      @panic "Expected a numeric ID"
+    if let $Some index = map.u32_get id index_by_id:
+      let count = frequencies[index].count + 1
+      frequencies := @array.set self index ($Frequency { id, count })
+    else:
+      index_by_id := map.u32_insert id frequencies.length self
+      frequencies := @storage.push self ($Frequency { id, count: 1 })
+
+  let [a, b, c, ...] = sort frequencies else:
+    @panic "Expected at least three distinct IDs"
+  return U32.to_u64 a.id * U32.to_u64 b.id * U32.to_u64 c.id
+
+io sample_matches (input: Text): Bool =>
+  return solve input == expected_sample
+
+io sample_expected (): U64 =>
+  return expected_sample

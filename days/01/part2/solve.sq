@@ -4,7 +4,7 @@ import * as array from "std/array"
 
 const expected_sample: U64 = 193050
 
-type Id is data = $Id (U32, U64)
+type Id is data = $Id { id: U32, count: U32 }
 
 const Id.Ord: Ord Id = {
     less: func left -> right => do:
@@ -14,17 +14,12 @@ const Id.Ord: Ord Id = {
   }
 
 io solve (input: Text): U64 =>
-  let ns = array.generate 1000 $ func i => return $Id (i, 0)
-  for l in #[parse_u32 line | line <- lines input]:
-    let $Some i = l else:
-        @panic "wops"
+  let ns = array.generate 1000 $ func i => return $Id { id: i, count: 0 }
+  for $Some i in #[parse_u32 line | line <- lines input]:
+    ns[i].count := self + 1
 
-    let $Id (_, n) = ns[i]
-    ns[i] := $Id (i, n + 1)
-
-  let not_zero = func ($Id (_, n)) => return n != 0
+  let not_zero = func a => return a.count != 0
   let sorted = sort ns |> array.filter not_zero
-  
   
   let sum = case sorted of
           [$Id (a, _), $Id (b, _), $Id (c, _), ...] => a * b * c
