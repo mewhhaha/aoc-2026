@@ -1,20 +1,20 @@
 import * as test from "std/test"
-import { is_whitespace } from "std/text"
+import { is_whitespace } from "std/bytes"
 
-io solve (input: Text): U32 =>
+io solve (input: &[U8]): U32 =>
   let c_count = 0
   let last_position = 6
   for c in input:
     if is_whitespace c:
       continue
     let position = case c of
-                     'o' => 1
-                     'y' => 2
-                     'g' => 3
-                     'b' => 4
-                     'v' => 5
-                     'r' => 6
-                     _ => @panic "invalid color"
+      'o' => 1
+      'y' => 2
+      'g' => 3
+      'b' => 4
+      'v' => 5
+      'r' => 6
+      _ => @panic "invalid color"
     c_count := self + 1
     last_position := min self position
 
@@ -22,16 +22,20 @@ io solve (input: Text): U32 =>
 
 @[test.suite]
 test "rybryb":
-  use test.eq "answer" 32 (solve "rybryb")
+  let s = b"rybryb"
+  use test.eq "answer" 32 (solve (&s[0..s.length]))
 
 @[test.suite]
 test "vrvbvg":
-  use test.eq "answer" 33 (solve "vrvbvg")
+  let s = b"vrvbvg"
+  use test.eq "answer" 33 (solve (&s[0..s.length]))
 
 @[test.suite]
 test "groovyyoyo":
-  use test.eq "answer" 55 (solve "groovyyoyo")
+  let s = b"groovyyoyo"
+  use test.eq "answer" 55 (solve (&s[0..s.length]))
 
 @[test.suite]
 test "roygbvroygbvroygbv":
-  use test.eq "answer" 103 (solve "roygbvroygbvroygbv")
+  let s = b"roygbvroygbvroygbv"
+  use test.eq "answer" 103 (solve (&s[0..s.length]))

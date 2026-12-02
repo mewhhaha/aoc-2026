@@ -1,27 +1,35 @@
-import { lines, parse_u32 } from "std/text"
-import { Ord, sort } from "std/sort"
-import * as array from "std/array"
+import { lines, parse_u32_view } from "std/bytes"
 import * as test from "std/test"
 
 type Id is data = $Id { id: U32, count: U32 }
 
-const Id.Ord: Ord Id = {
-    less: func left -> right => do:
-      let $Id (_, left_count) = left
-      let $Id (_, right_count) = right
-      return left_count != 0 and (right_count == 0 or left_count < right_count)
-  }
+func insert_bottom3 (item: Id) -> (bottom: (Id, Id, Id)): (Id, Id, Id) =>
+  let (a, b, c) = bottom
+  if item.count < a.count:
+    return (item, a, b)
+  if item.count < b.count:
+    return (a, item, b)
+  if item.count < c.count:
+    return (a, b, item)
+  return bottom
 
-io solve (input: Text): U64 =>
-  let ns: #[1000; Id] = array.generate 1000 $ func i => return $Id { id: i, count: 0 }
-  for $Some i in #[parse_u32 line | line <- lines input]:
-    if i >= ns.length:
-      continue
-    ns[i].count := self + 1
+io solve (input: &[U8]): U64 =>
+  let counts = Array.create 1000 0
+  for line in lines input:
+    if let $Some i = parse_u32_view line:
+      if i < counts.length:
+        counts[i] := self + 1
 
-  let [a, b, c, ...] = sort ns
+  let sentinel = $Id { id: 0, count: 0xffffffff }
+  let bottom = (sentinel, sentinel, sentinel)
+  for id in 0..counts.length:
+    if counts[id] > 0:
+      bottom := insert_bottom3 ($Id { id, count: counts[id] }) self
+
+  let (a, b, c) = bottom
   return from (a.id * b.id * c.id)
 
 @[test.suite]
 test "puzzle example":
-  use test.eq "answer" 193050u64 (solve "57\n57\n55\n57\n76\n78\n57\n45\n43\n78\n43\n76\n43\n78\n57\n45\n57\n76\n43\n43\n76\n")
+  let s = b"57\n57\n55\n57\n76\n78\n57\n45\n43\n78\n43\n76\n43\n78\n57\n45\n57\n76\n43\n43\n76\n"
+  use test.eq "answer" 193050u64 (solve (&s[0..s.length]))

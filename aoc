@@ -56,8 +56,11 @@ if [ ! -x "$squid" ]; then
 fi
 
 run_with_input() (
-    # Keep trailing newlines through command substitution and pass raw Squid Text.
+    # Keep trailing newlines through command substitution and pass bytes or Text to match `solve`.
     input=$(cat < "$3" && printf '.') || exit
+    if grep -Eq '^io[[:space:]]+solve[[:space:]]*\([^)]*(&\[U8\]|#\[U8\]|Bytes)' "$1"; then
+        exec "$squid" run "$1" "$2" "b\"${input%.}\""
+    fi
     exec "$squid" run "$1" "$2" "\"${input%.}\""
 )
 

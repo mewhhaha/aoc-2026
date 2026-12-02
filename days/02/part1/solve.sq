@@ -1,7 +1,7 @@
 import * as test from "std/test"
-import { is_whitespace } from "std/text"
+import { is_whitespace } from "std/bytes"
 
-func c_to_n (c: U32): U32 => case c of
+func c_to_n (c: U8): U32 => case c of
   'r' => 0
   'o' => 1
   'y' => 2
@@ -10,33 +10,36 @@ func c_to_n (c: U32): U32 => case c of
   'v' => 5
   _ => @panic "wops"
 
-
-io solve (input: Text): U32 =>
+io solve (input: &[U8]): U32 =>
   let movement = 0
   for t in input:
     if is_whitespace t:
       continue
     let c = movement % 6
     let n = case c_to_n t of
-              n if n < c => (6 - c) + n
-              n if n > c => n - c
-              _ => 6
+      n if n < c => (6 - c) + n
+      n if n > c => n - c
+      _ => 6
     movement := self + n
 
   return movement
 
 @[test.suite]
 test "obbvb":
-  use test.eq "answer" 16 (solve "obbvb")
+  let s = b"obbvb"
+  use test.eq "answer" 16 (solve (&s[0..s.length]))
 
 @[test.suite]
 test "roygbv":
-  use test.eq "answer" 11 (solve "roygbv")
+  let s = b"roygbv"
+  use test.eq "answer" 11 (solve (&s[0..s.length]))
 
 @[test.suite]
 test "vbgyor":
-  use test.eq "answer" 30 (solve "vbgyor")
+  let s = b"vbgyor"
+  use test.eq "answer" 30 (solve (&s[0..s.length]))
 
 @[test.suite]
 test "vvvvvv":
-  use test.eq "answer" 35 (solve "vvvvvv")
+  let s = b"vvvvvv"
+  use test.eq "answer" 35 (solve (&s[0..s.length]))
