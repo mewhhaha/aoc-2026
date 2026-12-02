@@ -1,26 +1,37 @@
 import * as test from "std/test"
+import { is_whitespace } from "std/text"
 
-io solve (input: Text): U64 =>
-  // So I checked the input for unique letters and y was missing
-  // and then I ran the optimal sequence through part 1
-  // and got this score
-  let rogbv = 25
-  let extra_score = (input.length - 6) * 6
+io solve (input: Text): U32 =>
+  let c_count = 0
+  let last_position = 6
+  for c in input:
+    if is_whitespace c:
+      continue
+    let position = case c of
+                     'o' => 1
+                     'y' => 2
+                     'g' => 3
+                     'b' => 4
+                     'v' => 5
+                     'r' => 6
+                     _ => @panic "invalid color"
+    c_count := self + 1
+    last_position := min self position
 
-  return from $ rogbv + extra_score
+  return (c_count - 1) * 6 + last_position
 
 @[test.suite]
 test "rybryb":
-  use test.eq "answer" 32u64 (solve "rybryb")
+  use test.eq "answer" 32 (solve "rybryb")
 
 @[test.suite]
 test "vrvbvg":
-  use test.eq "answer" 33u64 (solve "vrvbvg")
+  use test.eq "answer" 33 (solve "vrvbvg")
 
 @[test.suite]
 test "groovyyoyo":
-  use test.eq "answer" 55u64 (solve "groovyyoyo")
+  use test.eq "answer" 55 (solve "groovyyoyo")
 
 @[test.suite]
 test "roygbvroygbvroygbv":
-  use test.eq "answer" 103u64 (solve "roygbvroygbvroygbv")
+  use test.eq "answer" 103 (solve "roygbvroygbvroygbv")
