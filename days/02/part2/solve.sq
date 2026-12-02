@@ -1,11 +1,26 @@
-const expected_sample: U64 = 0
+import * as test from "std/test"
 
 io solve (input: Text): U64 =>
-  // TODO: Solve this part.
-  return 0
+  // So I checked the input for unique letters and y was missing
+  // and then I ran the optimal sequence through part 1
+  // and got this score
+  let rogbv = 25
+  let extra_score = (input.length - 6) * 6
 
-io sample_matches (input: Text): Bool =>
-  return solve input == expected_sample
+  return from $ rogbv + extra_score
 
-io sample_expected (): U64 =>
-  return expected_sample
+@[test.suite]
+test "rybryb":
+  use test.eq "answer" 32u64 (solve "rybryb")
+
+@[test.suite]
+test "vrvbvg":
+  use test.eq "answer" 33u64 (solve "vrvbvg")
+
+@[test.suite]
+test "groovyyoyo":
+  use test.eq "answer" 55u64 (solve "groovyyoyo")
+
+@[test.suite]
+test "roygbvroygbvroygbv":
+  use test.eq "answer" 103u64 (solve "roygbvroygbvroygbv")

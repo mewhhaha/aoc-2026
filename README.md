@@ -1,22 +1,20 @@
 # Advent of Code 2026 in Squid
 
 Each day from `01` through `12` has a [Squid](https://github.com/mewhhaha/squid-lang)
-starter for both parts. Both parts read the same puzzle input and have their own
-sample input.
+starter for both parts. Both parts read the same puzzle input and can define
+their own example tests.
 
 ```text
 days/01/
   input.txt
   part1/
     solve.sq
-    test.txt
   part2/
     solve.sq
-    test.txt
 ```
 
-Git ignores `input.txt` and `test.txt`. Run `just init` after a fresh clone to
-create any missing text files.
+Git ignores your personal puzzle input (`input.txt`). Run `just init` after a
+fresh clone to create any missing puzzle input files.
 
 ## Set up Squid
 
@@ -33,11 +31,18 @@ export SQUID_DIR=/path/to/squid-lang
 
 ## Start a day
 
-Implement `solve` in the part's `solve.sq`, paste a sample into its `test.txt`,
-and set `expected_sample` in `solve.sq` to the sample's answer. The starter
-takes `Text` and returns `U64`. You can change the answer type and comparison
-to fit the puzzle. A sample check skips an empty file. You can also add native
-Squid `test` blocks alongside each part's solution.
+Implement `solve` in the part's `solve.sq`. The starter takes `Text` and
+returns `U64`. Add one named Squid `test` block per public example, passing
+the example input to `solve` and checking its answer in the test. The
+`std/test.eq` assertion reports the expected and actual values on failure.
+
+```squid
+import * as test from "std/test"
+
+@[test.suite]
+test "puzzle example":
+  use test.eq "answer" 16u64 (solve "obbvb")
+```
 
 ```sh
 just test 1-1                         # Day 1, part 1
@@ -54,5 +59,5 @@ limit.
 ```sh
 just run 1-1                          # Part 1 with days/01/input.txt
 just run 1-2                          # Part 2 with days/01/input.txt
-just run 1-1 days/01/part1/test.txt    # Show the answer for the sample
+just run 1-1 path/to/example.txt      # Show the answer for a separate input file
 ```

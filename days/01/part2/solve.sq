@@ -1,8 +1,7 @@
 import { lines, parse_u32 } from "std/text"
 import { Ord, sort } from "std/sort"
 import * as array from "std/array"
-
-const expected_sample: U64 = 193050
+import * as test from "std/test"
 
 type Id is data = $Id { id: U32, count: U32 }
 
@@ -23,8 +22,6 @@ io solve (input: Text): U64 =>
   let [a, b, c, ...] = sort ns
   return from (a.id * b.id * c.id)
 
-io sample_matches (input: Text): Bool =>
-  return solve input == expected_sample
-
-io sample_expected (): U64 =>
-  return expected_sample
+@[test.suite]
+test "puzzle example":
+  use test.eq "answer" 193050u64 (solve "57\n57\n55\n57\n76\n78\n57\n45\n43\n78\n43\n76\n43\n78\n57\n45\n57\n76\n43\n43\n76\n")

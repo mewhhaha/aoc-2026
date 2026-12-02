@@ -1,11 +1,42 @@
-const expected_sample: U64 = 0
+import * as test from "std/test"
+import { is_whitespace } from "std/text"
+
+func c_to_n c => case c of
+  'r' => 0
+  'o' => 1
+  'y' => 2
+  'g' => 3
+  'b' => 4
+  'v' => 5
+  _ => @panic "wops"
+
 
 io solve (input: Text): U64 =>
-  // TODO: Solve this part.
-  return 0
+  let movement = 0
+  for t in input:
+    if is_whitespace t:
+      continue
+    let c = movement % 6
+    let n = case c_to_n (from t) of
+              n if n < c => (6 - c) + n
+              n if n > c => n - c
+              _ => 6
+    movement := self + n
 
-io sample_matches (input: Text): Bool =>
-  return solve input == expected_sample
+  return from movement
 
-io sample_expected (): U64 =>
-  return expected_sample
+@[test.suite]
+test "obbvb":
+  use test.eq "answer" 16u64 (solve "obbvb")
+
+@[test.suite]
+test "roygbv":
+  use test.eq "answer" 11u64 (solve "roygbv")
+
+@[test.suite]
+test "vbgyor":
+  use test.eq "answer" 30u64 (solve "vbgyor")
+
+@[test.suite]
+test "vvvvvv":
+  use test.eq "answer" 35u64 (solve "vvvvvv")

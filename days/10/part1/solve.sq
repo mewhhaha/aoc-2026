@@ -1,11 +1,3 @@
-const expected_sample: U64 = 0
-
 io solve (input: Text): U64 =>
   // TODO: Solve this part.
   return 0
-
-io sample_matches (input: Text): Bool =>
-  return solve input == expected_sample
-
-io sample_expected (): U64 =>
-  return expected_sample
