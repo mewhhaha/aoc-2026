@@ -14,7 +14,7 @@ func insert_bottom3 (item: Id) -> (bottom: (Id, Id, Id)): (Id, Id, Id) =>
   return bottom
 
 io solve (input: &[U8]): U64 =>
-  let counts = Array.create 1000 0
+  let counts: #[1000; _] = Array.create 1000 0
   for line in lines input:
     if let $Some i = parse_u32_view line:
       if i < counts.length:
