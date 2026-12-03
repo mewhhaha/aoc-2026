@@ -1,3 +1,79 @@
+import * as test from "std/test"
+import { lines } from "std/string"
+import * as array from "std/array"
+import * as string from "std/string"
+
+func find_candidates pivot -> row => do:
+  if pivot >= row.length:
+    return #[]
+
+  let matches = #[]
+  for i in pivot..row.length:
+    let c = row[i]
+    if c == '#':
+      matches := self.push i
+  return matches
+
 io solve (input: Text): U64 =>
-  // TODO: Solve this part.
-  return 0
+  let grid = array.map string.to_bytes (lines (string.from_text input))
+  let grid_transposed = array.transpose grid
+  let squares = 0
+  for y in 0..grid.length:
+    let row = grid[y]
+    for x in 0..row.length:
+      let c = row[x]
+      if c != '#':
+        continue
+      let col = grid_transposed.at(x)
+      let x_candidates = find_candidates (x + 1) row
+      let y_candidates = find_candidates (y + 1) col
+
+      let pairs = #[(x2, y2) | x2 <- x_candidates, y2 <- y_candidates]
+
+      for (x2, y2) in pairs:
+        if x2 - x != y2 - y:
+          continue
+        if grid.at(y2).at(x2) == '#':
+          squares := self + 1
+
+  return squares
+
+@[test.suite]
+test "square at the map corners":
+  use test.eq "square count" 1u64 (solve "#...#\n.....\n.....\n.....\n#...#")
+
+@[test.suite]
+test "offset square":
+  use test.eq "square count" 1u64 (solve ".#..#\n.....\n.....\n.#..#\n.....")
+
+@[test.suite]
+test "single 2 by 2 block":
+  use test.eq "square count" 1u64 (solve ".....\n.....\n.##..\n.##..\n.....")
+
+@[test.suite]
+test "one square among scattered marks":
+  use test.eq "square count" 1u64 (solve "#.###\n.##.#\n##.##\n.#.#.\n.##.#")
+
+@[test.suite]
+test "nested squares":
+  use test.eq "square count" 2u64 (solve "#..#\n.##.\n.##.\n#..#")
+
+@[test.suite]
+test "squares sharing a corner":
+  use test.eq "square count" 2u64 (solve "#...#\n.....\n..#.#\n.....\n#.#.#")
+
+@[test.suite]
+test "overlapping offset squares":
+  use test.eq "square count" 2u64 (solve "#...#..\n.......\n..#...#\n.......\n#...#..\n.......\n..#...#")
+
+@[test.suite]
+test "two 2 by 2 blocks with extra marks":
+  use test.eq "square count" 2u64 (solve ".##..\n.##.#\n.....\n#.##.\n..##.")
+
+@[test.suite]
+test "four small squares inside one large square":
+  use test.eq "square count" 5u64 (solve "#.#.#\n.....\n#.#.#\n.....\n#.#.#")
+
+@[test.suite]
+test "fully marked 5 by 5 map":
+  use test.eq "square count" 30u64 (solve "#####\n#####\n#####\n#####\n#####")
