@@ -1,0 +1,173 @@
+import * as simd from "std/simd"
+import * as test from "std/test"
+
+@[inline]
+func population (word: U64): U64 =>
+  let pairs = word - ((word >> 1) & 0x5555_5555_5555_5555)
+  let nibbles = (pairs & 0x3333_3333_3333_3333) + ((pairs >> 2) & 0x3333_3333_3333_3333)
+  let bytes = (nibbles + (nibbles >> 4)) & 0x0f0f_0f0f_0f0f_0f0f
+  return (bytes * 0x0101_0101_0101_0101) >> 56
+
+io solve (input: &[U8]): U64 =>
+  let start = 0u32
+  let width = 0u32
+  let height = 0u32
+  let points = Array.with_capacity (min 2048 input.length)
+  let hash = simd.u8_splat '#'
+  let newline = simd.u8_splat '\n'
+  let block_end = input.length & 0xffff_fff0
+  let base = 0u32
+  for ever:
+    if base >= input.length:
+      break
+    let mask = 0u32
+    let marks = 0u32
+    if base < block_end:
+      let chunk = simd.load_u8x16 base input
+      marks := simd.u8_bitmask (simd.u8_eq chunk hash)
+      mask := marks | simd.u8_bitmask (simd.u8_eq chunk newline)
+    else:
+      for j in base..input.length:
+        let c = input[j]
+        let bit = 1u32 << (j - base)
+        if c == '#':
+          marks := self | bit
+        if c == '\n':
+          mask := self | bit
+      mask := self | marks
+    for ever:
+      if mask == 0:
+        break
+      let bit = @u32.trailing_zeros mask
+      let i = base + bit
+      mask := self & (self - 1)
+      if marks & (1u32 << bit) != 0:
+        points := self.push (i - start, height)
+      else:
+        let cr = i > start and input.at(i - 1) == '\r'
+        let columns = i - start - (if cr then 1 else 0)
+        if height == 0:
+          width := columns
+        else:
+          if columns != width:
+            @panic "expected a rectangular map"
+        start := i + 1
+        height := self + 1
+    base := self + 16
+  if start < input.length:
+    let columns = input.length - start
+    if height == 0:
+      width := columns
+    else:
+      if columns != width:
+        @panic "expected a rectangular map"
+    height := self + 1
+  if points.length < 4 or width < 2 or height < 2:
+    return 0
+  // Each window encodes 32 possible horizontal displacements. The search
+  // walks consecutive entries in each layout, with three zero entries
+  // at the end of each stream to cover a partial last SIMD group.
+  let pitch = height + 3
+  let vertical_pitch = width + 3
+  let diagonal_count = width + height - 1
+  let horizontal = Array.create (width * pitch) 0u32
+  let vertical = Array.create ((height + 1) * vertical_pitch) 0u32
+  let diagonal_offsets = Array.with_capacity diagonal_count
+  let size = 0u32
+  // Cells on the same x+y diagonal are contiguous in order of y.
+  for k in 0..diagonal_count:
+    let first = if k < width then 0 else k - width + 1
+    let last = min k (height - 1)
+    diagonal_offsets := self.push (size - first)
+    size := self + last - first + 4
+  let diagonal = Array.create size 0u32
+  for (x, y) in points:
+    let idx = x * pitch + y
+    if idx < horizontal.length:
+      horizontal[idx] := 1
+  for y in 0..height:
+    let across = (width - 1) * pitch + height - 1 - y
+    let window = 0u32
+    let row_start = (height - y - 1) * vertical_pitch
+    let dy = height - 1 - y
+
+    for i in 0..width:
+      let cell = row_start + i
+      let k = width - 1 + dy - i
+      let diag = diagonal_offsets.at(k) + dy
+      if across < horizontal.length and cell < vertical.length and diag < diagonal.length:
+        let marked = horizontal[across]
+        window := (self << 1) | marked
+        horizontal[across] := window
+        vertical[cell] := (vertical.at(cell + vertical_pitch) << 1) | marked
+        diagonal[diag] := (if y == 0 or i == 0 then 0 else diagonal.at(diagonal_offsets.at(k + 2) + dy + 1) << 1) | marked
+      across := self - pitch
+
+  let total = 0u64
+  // With top corner A fixed, let u and v be the rightward and downward
+  // offsets of B. Then C = (ax-v, ay+u) and D = (ax+u-v, ay+u+v).
+  // Vary v across SIMD lanes and u across the bits of each lane.
+  for (ax, ay) in points:
+    let shift = 1u32
+    let limit = min (width - ax) (height - ay)
+    for ever:
+      if shift >= limit:
+        break
+      let row = (ax + shift) * pitch + ay
+      let col = (ay + shift) * vertical_pitch + width - 1 - ax
+      let corner = diagonal_offsets.at(ax + ay + shift * 2) + ay + shift
+      let last = min (height - shift) (ay + ax + 1)
+      let groups = (last - ay + 3) >> 2
+      for _ in 0..groups:
+        let h = simd.load row horizontal
+        let v = simd.load col vertical
+        let d = simd.load corner diagonal
+        let hits = simd.u32_and h (simd.u32_and d v)
+        if simd.any_true hits:
+          let (a, b, c, d) = hits
+          total := self + population (a.to_u64 | (b.to_u64 << 32)) + population (c.to_u64 | (d.to_u64 << 32))
+        row := self + 4
+        col := self + 4
+        corner := self + 4
+      shift := self + 32
+  return total
+
+@[test.suite]
+test "square at the map corners":
+  let input = b"#...#\n.....\n.....\n.....\n#...#"
+  use test.eq "square count" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "tilted square":
+  let input = b".#...\n....#\n.....\n#....\n...#."
+  use test.eq "square count" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "diamond touching all four edges":
+  let input = b"..#..\n.....\n#...#\n.....\n..#.."
+  use test.eq "square count" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "tilted square on a 7 by 7 map":
+  let input = b"....#..\n.......\n#......\n.......\n......#\n.......\n..#...."
+  use test.eq "square count" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "six squares on an aligned grid":
+  let input = b"#..#..#\n.......\n.......\n#..#..#\n.......\n.......\n#..#..#"
+  use test.eq "square count" 6u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "six squares on a tilted grid":
+  let input = b"..#....\n....#..\n.#....#\n...#...\n#....#.\n..#....\n....#.."
+  use test.eq "square count" 6u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "five squares among scattered marks":
+  let input = b"#.###\n.##.#\n##.##\n.#.#.\n.##.#"
+  use test.eq "square count" 5u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "fully marked 7 by 7 map":
+  let input = b"#######\n#######\n#######\n#######\n#######\n#######\n#######"
+  use test.eq "square count" 196u64 (solve (&input[0..input.length]))

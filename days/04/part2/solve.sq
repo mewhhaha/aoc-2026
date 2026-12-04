@@ -1,3 +1,43 @@
-io solve (input: Text): U64 =>
-  // TODO: Solve this part.
-  return 0
+import * as test from "std/test"
+import { is_whitespace } from "std/bytes"
+import * as array from "std/array"
+
+let instructions = "roygbv"
+
+func same (a, b) => a == b or b == '?' or a == '?'
+
+func least_number_of_instructions (bar_code: &[U8]) => do:
+  for stride in 1..bar_code.length:
+    let compare = #[bar_code[i] | i <- 0..stride]
+    let count = (bar_code.length - 1) / stride + 1
+
+    let success = do:
+      for i in 0..count:
+        let start = i * stride
+        let end = min (start + stride) bar_code.length
+        let window = &bar_code[start..end]
+        let zipped = array.zip compare window
+        if not (array.all same $ zipped):
+          return false
+
+        for i in 0..window.length:
+          if window[i] == '?' or i >= compare.length:
+            continue
+
+          compare[i] := window[i]
+
+      return true
+
+    if success:
+      return stride
+
+  return bar_code.length
+
+io solve (input: &[U8]): U32 =>
+  let bar_codes = input |> array.filter (func x => not is_whitespace x)
+  return least_number_of_instructions (&bar_codes[0..bar_codes.length])
+
+@[test.suite]
+test "puzzle example":
+  let input = b"rro??\n?g\n?g???\n??r?????\n??g?\n??\nyy?v?o\n???v\nb?g??\n?y??v?or\n????r?o\n??\n?????\n?r??v?r"
+  use test.eq "instructions" 16 (solve (&input[0..input.length]))

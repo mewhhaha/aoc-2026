@@ -1,3 +1,84 @@
-io solve (input: Text): U64 =>
-  // TODO: Solve this part.
-  return 0
+import * as test from "std/test"
+import * as string from "std/string"
+import * as array from "std/array"
+
+func next_corner ((x, y), (dx, dy)) =>
+  return ((x + dx, y + dy), (0i64 - dy, dx))
+
+func count_squares (input: String): U64 =>
+  let grid = array.map string.to_bytes (string.lines input)
+  if grid.is_empty:
+    return 0
+  let width = (grid.at 0).length
+  let marked = Array.with_capacity width
+  for y in 0..grid.length:
+    let row = grid[y]
+    if row.length != width:
+      @panic "expected a rectangular grid"
+    for x in 0..row.length:
+      if row[x] == '#':
+        marked := self.push (x.to_i64, y.to_i64)
+
+  let height = grid.length.to_i64
+  // Express the remaining corners in units along A→B and its clockwise perpendicular.
+  let unit_corners = array.iterate 4 next_corner ((0i64, 0i64), (1i64, 0i64))
+  let ((c_along, c_across), _) = unit_corners.at 2
+  let ((d_along, d_across), _) = unit_corners.at 3
+  let squares = 0
+  for first in 0..marked.length:
+    let (ax, ay) = marked[first]
+    // Row-major order keeps B on or below A. Requiring B to the right counts each square once.
+    for second in first + 1..marked.length:
+      let (bx, by) = marked[second]
+      if bx <= ax:
+        continue
+      let dx = bx - ax
+      let dy = by - ay
+      // The remaining corners extend dy cells left of A and dx cells below B.
+      if dy > ax or by + dx >= height:
+        continue
+
+      let cx = ax + c_along * dx - c_across * dy
+      let cy = ay + c_along * dy + c_across * dx
+      let last_x = ax + d_along * dx - d_across * dy
+      let last_y = ay + d_along * dy + d_across * dx
+      if (grid.at cy.to_u32).at(cx.to_u32) == '#' and (grid.at last_y.to_u32).at(last_x.to_u32) == '#':
+        squares := self + 1
+  return squares
+
+io solve (input: own #[U8]): U64 =>
+  let $Some grid = string.from_bytes_own input else:
+    @panic "expected UTF-8 grid input"
+  return count_squares grid
+
+@[test.suite]
+test "square at the map corners":
+  use test.eq "square count" 1u64 (solve b"#...#\n.....\n.....\n.....\n#...#")
+
+@[test.suite]
+test "tilted square":
+  use test.eq "square count" 1u64 (solve b".#...\n....#\n.....\n#....\n...#.")
+
+@[test.suite]
+test "diamond touching all four edges":
+  use test.eq "square count" 1u64 (solve b"..#..\n.....\n#...#\n.....\n..#..")
+
+@[test.suite]
+test "tilted square on a 7 by 7 map":
+  use test.eq "square count" 1u64 (solve b"....#..\n.......\n#......\n.......\n......#\n.......\n..#....")
+
+@[test.suite]
+test "six squares on an aligned grid":
+  use test.eq "square count" 6u64 (solve b"#..#..#\n.......\n.......\n#..#..#\n.......\n.......\n#..#..#")
+
+@[test.suite]
+test "six squares on a tilted grid":
+  use test.eq "square count" 6u64 (solve b"..#....\n....#..\n.#....#\n...#...\n#....#.\n..#....\n....#..")
+
+@[test.suite]
+test "five squares among scattered marks":
+  use test.eq "square count" 5u64 (solve b"#.###\n.##.#\n##.##\n.#.#.\n.##.#")
+
+@[test.suite]
+test "fully marked 7 by 7 map":
+  use test.eq "square count" 196u64 (solve b"#######\n#######\n#######\n#######\n#######\n#######\n#######")

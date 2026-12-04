@@ -1,27 +1,196 @@
-import * as map from "std/map"
-import { Ord, sort } from "std/sort"
-import { lines, parse_u32 } from "std/text"
+import * as simd from "std/simd"
 
-type Frequency is data = $Frequency { id: U32, count: U32 }
-const Frequency.Ord: Ord Frequency = {
-  less: func a -> b => return a.count > b.count or (a.count == b.count and a.id < b.id)
-}
+@[inline]
+func decode_id_pair (bytes: U64): U64 =>
+  let low = 0x0000_00ff_0000_00ff
+  return ((bytes & low) * 10 + ((bytes >> 8) & low)) * 10 + ((bytes >> 16) & low)
 
-io solve (input: Text): U64 =>
-  let index_by_id = map.u32_with_capacity 0
-  let frequencies: #[Frequency] = #[]
-  for line in lines input:
-    let $Some id = parse_u32 line else:
-      @panic "Expected a numeric ID"
-    if let $Some index = map.u32_get id index_by_id:
-      if index >= frequencies.length:
-        @panic "Frequency index is missing"
-      let count = frequencies[index].count + 1
-      frequencies[index] := ($Frequency { id, count })
-    else:
-      index_by_id := map.u32_insert id frequencies.length self
-      frequencies := self.push ($Frequency { id, count: 1 })
+// Higher rank wins. The low word breaks ties in favor of smaller IDs.
+@[inline]
+func ranking (id: U32) -> (count: U32): U64 =>
+  return (count.to_u64 << 32) | id.bit_not.to_u64
 
-  let [a, b, c, ...] = sort frequencies else:
+func record_count (input: &[U8]): U32 =>
+  let end = input.length & 0xffff_fff0
+  let newline = simd.u8_splat 10
+  let count = 0u32
+  for block in 0..(end >> 4):
+    let chunk = simd.load_u8x16 (block * 16) input
+    let bits = simd.u8_bitmask (simd.u8_eq chunk newline)
+    let pairs = bits - ((bits >> 1) & 0x5555)
+    let nibbles = (pairs & 0x3333) + ((pairs >> 2) & 0x3333)
+    let bytes = (nibbles + (nibbles >> 4)) & 0x0f0f
+    count := self + (((bytes * 0x0101) >> 8) & 31)
+  for i in end..input.length:
+    count := self + (if input[i] == 10 then 1 else 0)
+  return count + 1
+
+func general_ids (input: &[U8]): U64 =>
+  if input.length == 0:
     return 0
-  return U32.to_u64 a.id * U32.to_u64 b.id * U32.to_u64 c.id
+  // Size the hash table by records and leave space for linear probing.
+  let records = record_count input
+  let max_ids = records + (records >> 1)
+  let capacity = 1u32
+  for ever:
+    if capacity > max_ids:
+      break
+    capacity := self * 2
+  // Each slot packs the ID above its count. A zero slot is empty.
+  let counts = Array.create capacity 0u64
+  let used = 0u32
+  let id = 0u64
+  let digits = false
+  let last = input.length - 1
+  for i in 0..input.length:
+    let c = input[i].to_u32
+    let digit = c - 48
+    if digit <= 9:
+      id := self * 10 + digit.to_u64
+      if id > 0xffff_ffff:
+        @panic "Expected a numeric ID"
+      digits := true
+      if i != last:
+        continue
+    else:
+      if c != 10:
+        if c == 13 and i < last and input.at(i + 1) == 10:
+          continue
+        @panic "Expected a numeric ID"
+    if not digits:
+      @panic "Expected a numeric ID"
+    let slot = (id.to_u32 ^ (id >> 16).to_u32) & (capacity - 1)
+    let key = id << 32
+    for ever:
+      let entry = counts.at slot
+      if entry == 0 or entry >> 32 == id:
+        if slot < counts.length:
+          used := max self (slot + 1)
+          counts[slot] := (key | entry) + 1
+        break
+      slot := (self + 1) & (capacity - 1)
+    id := 0
+    digits := false
+  let first = 0u64
+  let second = 0u64
+  let third = 0u64
+  for slot in 0..used:
+    let entry = counts.at slot
+    if entry == 0:
+      continue
+    let rank = ranking (entry >> 32).to_u32 entry.to_u32
+    if rank > first:
+      third := second
+      second := first
+      first := rank
+      continue
+    if rank > second:
+      third := second
+      second := rank
+      continue
+    if rank > third:
+      third := rank
+  if third == 0:
+    return 0
+  return first.to_u32.bit_not.to_u64 * second.to_u32.bit_not.to_u64 * third.to_u32.bit_not.to_u64
+
+func rank_counts (counts: #[U32]): U64 =>
+  let first = 0u64
+  let second = 0u64
+  let third = 0u64
+  for id in 0..counts.length:
+    let entry = counts[id]
+    let rank = if entry == 0 then 0 else ranking id entry
+    third := max self (min rank second)
+    second := max self (min rank first)
+    first := max self rank
+  if third == 0:
+    return 0
+  return first.to_u32.bit_not.to_u64 * second.to_u32.bit_not.to_u64 * third.to_u32.bit_not.to_u64
+
+// Continue at a record boundary and keep the counts from complete SIMD blocks.
+func finish_ids (input: &[U8]) -> (counts: own #[U32]): Maybe U64 =>
+  if input.length == 0:
+    return $Some (rank_counts counts)
+  let id = 0u32
+  let digits = false
+  let last = input.length - 1
+  for i in 0..input.length:
+    let c = input[i].to_u32
+    let digit = c - 48
+    if digit <= 9:
+      id := self * 10 + digit
+      if id >= counts.length:
+        return $Nothing
+      digits := true
+      if i != last:
+        continue
+    else:
+      if c != 10:
+        if c == 13 and i < last and input.at(i + 1) == 10:
+          continue
+        @panic "Expected a numeric ID"
+    if not digits:
+      @panic "Expected a numeric ID"
+    if id < counts.length:
+      counts[id] := self + 1
+    id := 0
+    digits := false
+  return $Some (rank_counts counts)
+
+// Four three-digit LF-terminated IDs fit in one SIMD load. Validate every
+// digit and separator before accumulating their counts in a direct table.
+func three_digit_ids (input: &[U8]): Maybe U64 =>
+  let counts = Array.create 1000 0u32
+  let block_count = input.length >> 4
+  for block in 0..block_count:
+    let ascii = simd.load_u8x16 (block * 16) input
+    let digits = simd.u8_sub ascii (0x0a30_3030_0a30_3030u64, 0x0a30_3030_0a30_3030u64)
+    let upper = 0x0009_0909_0009_0909u64
+    if simd.u8_bitmask (simd.u8_gt digits (upper, upper)) != 0:
+      return finish_ids (&input[block * 16..input.length]) counts
+    let (a, b) = digits
+    let first_pair = decode_id_pair a
+    let second_pair = decode_id_pair b
+    let first = first_pair.to_u32
+    let second = (first_pair >> 32).to_u32
+    let third = second_pair.to_u32
+    let fourth = (second_pair >> 32).to_u32
+    if first < counts.length and second < counts.length and third < counts.length and fourth < counts.length:
+      counts[first] := self + 1
+      counts[second] := self + 1
+      counts[third] := self + 1
+      counts[fourth] := self + 1
+
+  return finish_ids (&input[block_count * 16..input.length]) counts
+
+func crlf_ids (input: &[U8]): Maybe U64 =>
+  let counts = Array.create 1000 0u32
+  // Three five-byte records fit in a load. Move the CR bytes to the
+  // validation lanes and keep each decimal ID in a four-byte word.
+  let blocks = (input.length - 1) / 15
+  for block in 0..blocks:
+    let ascii = simd.load_u8x16 (block * 15) input
+    let packed = simd.u8_swizzle ascii (0x0907060504020100u64, 0xff0d08030e0c0b0au64)
+    let digits = simd.u8_sub packed (0x0a3030300a303030u64, 0x000d0d0d0a303030u64)
+    if simd.u8_bitmask (simd.u8_gt digits (0x0009090900090909u64, 0x0000000000090909u64)) != 0:
+      return finish_ids (&input[block * 15..input.length]) counts
+    let (a, b) = digits
+    let pair = decode_id_pair a
+    let first = pair.to_u32
+    let second = (pair >> 32).to_u32
+    let third = (decode_id_pair b).to_u32
+    if first < counts.length and second < counts.length and third < counts.length:
+      counts[first] := self + 1
+      counts[second] := self + 1
+      counts[third] := self + 1
+  return finish_ids (&input[blocks * 15..input.length]) counts
+
+io solve (input: &[U8]): U64 =>
+  if input.length < 4:
+    return general_ids input
+  let separator = input.at 3
+  let result = if separator == 13 then crlf_ids input else three_digit_ids input
+  if let $Some product = result:
+    return product
+  return general_ids input

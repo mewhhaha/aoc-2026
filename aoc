@@ -6,7 +6,8 @@ usage() {
         'Usage: ./aoc run DAY-PART [INPUT_FILE]' \
         '       ./aoc run DAY [PART] [INPUT_FILE]' \
         '       ./aoc test [DAY[-PART]]' \
-        '       ./aoc test DAY PART'
+        '       ./aoc test DAY PART' \
+        '       ./aoc wasi DAY-PART'
 }
 
 if [ "$#" -eq 1 ] && [ "$1" = --help ]; then
@@ -25,7 +26,7 @@ case "${2:-}" in
 esac
 
 case "${1:-}:$#" in
-    run:2|run:3|run:4|test:1|test:2|test:3) ;;
+    run:2|run:3|run:4|test:1|test:2|test:3|wasi:3) ;;
     *) usage >&2; exit 2 ;;
 esac
 
@@ -69,6 +70,12 @@ if [ "$1" = test ]; then
         target="$target/part$part"
     fi
     exec "$squid" test "$target"
+fi
+
+if [ "$1" = wasi ]; then
+    day=${target##*/}
+    mkdir -p "$root/build"
+    exec "$squid" build "$target/part$part/solve.sq" "$root/build/day${day}_part${part}.wasm" --wasi --export solve
 fi
 
 run_with_input "$target/part$part/solve.sq" solve "${4:-"$target/input.txt"}"

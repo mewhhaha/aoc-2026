@@ -1,0 +1,51 @@
+import * as test from "std/test"
+import { is_whitespace } from "std/bytes"
+
+// Bit positions are ASCII offsets from b.
+const waypoint_mask: U32 = 0x0091_2021
+
+io solve (input: &[U8]): U64 =>
+  let visited = 0u32
+  let count = 0u32
+  for c in input:
+    let index = c.to_u32 - 'b'
+    let bit = 1u32 << index
+    if index >= 24 or bit & waypoint_mask == 0:
+      if is_whitespace c:
+        continue
+      @panic "expected a waypoint color"
+    visited := self | bit
+    count := self + 1
+  let nearest = case true of
+    _ if visited & (1u32 << ('o' - 'b')) != 0 => 1u64
+    _ if visited & (1u32 << ('y' - 'b')) != 0 => 2u64
+    _ if visited & (1u32 << ('g' - 'b')) != 0 => 3u64
+    _ if visited & (1u32 << ('b' - 'b')) != 0 => 4u64
+    _ if visited & (1u32 << ('v' - 'b')) != 0 => 5u64
+    _ => 6u64
+  return 6 * count.to_u64 + nearest - 6
+
+@[test.suite]
+test "group red, blue and yellow":
+  let input = b"rybryb"
+  use test.eq "distance" 32u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "group repeated violet":
+  let input = b"vrvbvg"
+  use test.eq "distance" 33u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "skip unused colors":
+  let input = b"groovyyoyo"
+  use test.eq "distance" 55u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "three full cycles":
+  let input = b"roygbvroygbvroygbv"
+  use test.eq "distance" 103u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "skip whitespace between colors":
+  let input = b"ryb \t\r\nryb"
+  use test.eq "distance" 32u64 (solve (&input[0..input.length]))

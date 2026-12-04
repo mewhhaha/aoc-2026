@@ -1,0 +1,55 @@
+import * as simd from "std/simd"
+import * as test from "std/test"
+
+@[inline]
+func colors (byte: U8): U8 =>
+  // Bits 2 through 4 distinguish the six ASCII color letters.
+  // A wildcard permits every color.
+  return if byte <= '?' then 255u8 else 1u8 << ((byte >> 2) & 7)
+
+func fits (barcode: #[U8]) -> (length: U32) -> (period: U32): Bool =>
+  // Each lane intersects the colors allowed in one repeating position.
+  // The padding is all wildcards, so the final load can extend past the barcode.
+  // A position with only one occurrence cannot rule out a period.
+  let columns = min period (length - period)
+  for group in 0..((columns + 15) >> 4):
+    let residue = group * 16
+    let mask = simd.load_u8x16 residue barcode
+    let at = residue + period
+    for ever:
+      if at >= length:
+        break
+      mask := simd.u64_and self (simd.load_u8x16 at barcode)
+      if simd.u8_bitmask (simd.u8_eq mask (simd.u8_splat 0)) != 0:
+        return false
+      at := self + period
+  return true
+
+io solve (input: own #[U8]): U64 =>
+  // Removing line breaks frees space for padding in the same buffer.
+  let barcode = input
+  let length = 0u32
+  for i in 0..barcode.length:
+    let c = barcode[i]
+    if length < barcode.length:
+      barcode[length] := colors c
+    length := self + (if c >= '?' then 1 else 0)
+  let padding = (length + 15) - min (length + 15) barcode.length
+  for i in length..barcode.length:
+    barcode[i] := 255
+  for _ in 0..padding:
+    barcode := self.push 255
+  for period in 1..length:
+    if fits barcode length period:
+      return period.to_u64
+  return length.to_u64
+
+@[test.suite]
+test "puzzle example":
+  let input = b"rro??\n?g\n?g???\n??r?????\n??g?\n??\nyy?v?o\n???v\nb?g??\n?y??v?or\n????r?o\n??\n?????\n?r??v?r"
+  use test.eq "instructions" 16u64 (solve input)
+
+@[test.suite]
+test "conflicting colors across line breaks":
+  let input = b"r\r\n?\nb"
+  use test.eq "instructions" 3u64 (solve input)

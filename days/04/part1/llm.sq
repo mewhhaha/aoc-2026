@@ -1,0 +1,111 @@
+import * as simd from "std/simd"
+import * as test from "std/test"
+
+// Known colors must agree within each residue class of the period.
+func minimum_period (line: &[U8]): U32 =>
+  let length = line.length
+  for period in 1..length:
+    let valid = true
+    for column in 0..period:
+      let color = 0u8
+      let i = column
+      for ever:
+        if i >= length:
+          break
+        let next = line.at i
+        if next != '?':
+          if color != 0 and next != color:
+            valid := false
+            break
+          color := next
+        i := self + period
+      if not valid:
+        break
+    if valid:
+      return period
+  return length
+
+// Each known ASCII color has its high bit set after adding 64; '?' does not.
+const byte_bias: U64 = 0x4040_4040_4040_4040
+const byte_high: U64 = 0x8080_8080_8080_8080
+const byte_low: U64 = 0x7f7f_7f7f_7f7f_7f7f
+
+@[inline]
+func conflicts (word: U64) -> (known: U64) -> (distance: U32): Bool =>
+  let shift = (distance * 8).to_u64
+  // The bytewise XOR is below 128, so adding 127 sets the high bit exactly
+  // where the bytes differ, without carrying into another byte.
+  let different = (word ^ (word >> shift)) + byte_low
+  return different & known & (known >> shift) != 0
+
+@[inline]
+func packed_period (word: U64) -> (length: U32): U32 =>
+  if length == 0:
+    return 0
+  let known = (word + byte_bias) & byte_high
+  if known & (known - 1) == 0:
+    return 1
+  let offset = (@u64.trailing_zeros known & 56).to_u64
+  let color = (word >> offset) & 255
+  let different = (word ^ (color * 0x0101_0101_0101_0101)) + byte_low
+  if different & known == 0:
+    return 1
+  // Wildcards can hide mismatches between positions more than one period apart.
+  for period in 2..length:
+    let distance = period
+    for ever:
+      if distance >= length:
+        return period
+      if conflicts word known distance:
+        break
+      distance := self + period
+  return length
+
+func barcode_period (input: &[U8]) -> (start: U32) -> (end: U32) -> (terminated: Bool): U32 =>
+  let length = end - start - (if terminated and end > start and input.at(end - 1) == '\r' then 1 else 0)
+  if length > 8:
+    return minimum_period (&input[start..start + length])
+  if length == 0:
+    return 0
+  if length == 1:
+    return 1
+  let word = 0u64
+  if input.length - start >= 16:
+    let (a, _) = simd.load_u8x16 start input
+    word := a & (0xffff_ffff_ffff_ffffu64 >> ((8 - length) * 8).to_u64)
+  else:
+    for k in 0..length:
+      word := self | (input.at(start + k).to_u64 << (k * 8).to_u64)
+  return packed_period word length
+
+io solve (input: &[U8]): U64 =>
+  let total = 0u64
+  let start = 0u32
+  let blocks = input.length >> 4
+  let newline = simd.u8_splat '\n'
+  for block in 0..blocks:
+    let base = block * 16
+    let bytes = simd.load_u8x16 base input
+    let ends = simd.u8_bitmask (simd.u8_eq bytes newline)
+    for ever:
+      if ends == 0:
+        break
+      let end = base + @u32.trailing_zeros ends
+      total := self + (barcode_period input start end true).to_u64
+      start := end + 1
+      ends := self & (self - 1)
+  for end in (blocks * 16)..input.length:
+    if input[end] == '\n':
+      total := self + (barcode_period input start end true).to_u64
+      start := end + 1
+  return total + (barcode_period input start input.length false).to_u64
+
+@[test.suite]
+test "puzzle example":
+  let input = b"rgbrgbrgbr\n?rv\no??v???y\n??bg?v??\n??b?????\n???"
+  use test.eq "instructions" 16u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "a wildcard can hide a conflict":
+  let input = b"r?b\r\n??b\r\n"
+  use test.eq "instructions" 4u64 (solve (&input[0..input.length]))

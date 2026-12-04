@@ -1,0 +1,193 @@
+import * as simd from "std/simd"
+import * as test from "std/test"
+
+@[inline]
+func shared (words: #[U64]) -> (a: U32) -> (b: U32) -> (i: U32): U64 =>
+  return words.at(a + i) & words.at(b + i)
+
+@[inline]
+func popcount (word: U64): U64 =>
+  let pairs = word - ((word >> 1) & 0x5555_5555_5555_5555)
+  let nibbles = (pairs & 0x3333_3333_3333_3333) + ((pairs >> 2) & 0x3333_3333_3333_3333)
+  let bytes = (nibbles + (nibbles >> 4)) & 0x0f0f_0f0f_0f0f_0f0f
+  return (bytes * 0x0101_0101_0101_0101) >> 56
+
+func dense_squares (rows: #[(U32, U32)]) -> (trees: #[U32]) -> (height: U32) -> (width: U32) -> (stride: U32): U64 =>
+  let words = @array.fill (height * stride) 0u64
+  for y in 0..height:
+    let (_, first) = rows.at y
+    let (_, end) = rows.at(y + 1)
+    let base = y * stride
+    for a in first..end:
+      let x = trees.at a
+      let i = base + (x >> 6)
+      if i < words.length:
+        words[i] := self | (1u64 << (x & 63).to_u64)
+  let total = 0u64
+  for y in 0..height:
+    let a = y * stride
+    for z in (y + 1)..min height (y + width):
+      let b = z * stride
+      let distance = z - y
+      let skip = distance >> 6
+      let shift = (distance & 63).to_u64
+      for right in skip..stride:
+        let old = shared words a b (right - skip)
+        if old != 0:
+          let low = shared words a b right >> shift
+          let high = if shift != 0 and right + 1 < stride then shared words a b (right + 1) << (64 - shift) else 0
+          total := self + popcount (old & (low | high))
+  return total
+
+
+func rectangular_squares (input: &[U8]) -> (rows: #[(U32, U32)]) -> (trees: #[U32]) -> (height: U32) -> (stride: U32): U64 =>
+  let total = 0u64
+  for y in 0..height:
+    let (row, first) = rows.at y
+    let (_, end) = rows.at(y + 1)
+    for a in first..end:
+      let x = trees.at a
+      for b in (a + 1)..end:
+        let right = trees.at b
+        let side = right - x
+        if side >= height - y:
+          break
+        let below = row + side * stride
+        if input.at(below + x) == '#' and input.at(below + right) == '#':
+          total := self + 1
+  return total
+
+io solve (input: &[U8]): U64 =>
+  // Reserve for a typical grid so growing these arrays does not copy existing marks.
+  let rows = Array.with_capacity 256
+  let trees = Array.with_capacity (min 2048 input.length)
+  let start = 0u32
+  let width = 0u32
+  let stride = 0u32
+  let rectangular = true
+  rows := self.push (0u32, 0u32)
+  let hash = simd.u8_splat '#'
+  let newline = simd.u8_splat '\n'
+  let block_end = input.length & 0xffff_fff0
+  let base = 0u32
+  for ever:
+    if base >= input.length:
+      break
+    let mask = 0u32
+    let marks = 0u32
+    if base < block_end:
+      let chunk = simd.load_u8x16 base input
+      marks := simd.u8_bitmask (simd.u8_eq chunk hash)
+      mask := marks | simd.u8_bitmask (simd.u8_eq chunk newline)
+    else:
+      for j in base..input.length:
+        let c = input[j]
+        let bit = 1u32 << (j - base)
+        if c == '#':
+          marks := self | bit
+        if c == '\n':
+          mask := self | bit
+      mask := self | marks
+    for ever:
+      if mask == 0:
+        break
+      let bit = @u32.trailing_zeros mask
+      let i = base + bit
+      mask := self & (self - 1)
+      if marks & (1u32 << bit) != 0:
+        trees := self.push (i - start)
+      else:
+        let row_width = i - start
+        if stride == 0:
+          stride := row_width + 1
+        else:
+          rectangular := self and row_width + 1 == stride
+        let cr = i > start and input.at(i - 1) == '\r'
+        width := max self (row_width - (if cr then 1 else 0))
+        start := i + 1
+        if start < input.length:
+          rows := self.push (start, trees.length)
+    base := self + 16
+  let height = rows.length
+  rows := self.push (input.length, trees.length)
+  width := max self (input.length - start)
+  let word_stride = (width >> 6) + (if width & 63 == 0 then 0 else 1)
+  // Compare the average row's pair work with the packed words in reach.
+  let per_row = (trees.length / height).to_u64
+  let word_work = (min width height).to_u64 * word_stride.to_u64
+  if per_row * per_row > word_work and word_stride <= input.length / height:
+    return dense_squares rows trees height width word_stride
+  if rectangular and stride != 0 and (start == input.length or input.length - start >= width):
+    return rectangular_squares input rows trees height stride
+  let total = 0u64
+  for y in 0..height:
+    let (_, first) = rows.at y
+    let (_, end) = rows.at(y + 1)
+    for a in first..end:
+      let x = trees.at a
+      for b in (a + 1)..end:
+        let right = trees.at b
+        let side = right - x
+        if side >= height - y:
+          break
+        let z = y + side
+        let (below, _) = rows.at z
+        let (limit, _) = rows.at(z + 1)
+        if right < limit - below and input.at(below + x) == '#' and input.at(below + right) == '#':
+          total := self + 1
+  return total
+
+@[test.suite]
+test "square at the map corners":
+  let input = b"#...#\n.....\n.....\n.....\n#...#"
+  use test.eq "squares" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "offset square":
+  let input = b".#..#\n.....\n.....\n.#..#\n....."
+  use test.eq "squares" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "two by two block":
+  let input = b".....\n.....\n.##..\n.##..\n....."
+  use test.eq "squares" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "one square among extra trees":
+  let input = b"#.###\n.##.#\n##.##\n.#.#.\n.##.#"
+  use test.eq "squares" 1u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "nested squares":
+  let input = b"#..#\n.##.\n.##.\n#..#"
+  use test.eq "squares" 2u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "squares sharing a corner":
+  let input = b"#...#\n.....\n..#.#\n.....\n#.#.#"
+  use test.eq "squares" 2u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "overlapping squares":
+  let input = b"#...#..\n.......\n..#...#\n.......\n#...#..\n.......\n..#...#"
+  use test.eq "squares" 2u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "two blocks among extra trees":
+  let input = b".##..\n.##.#\n.....\n#.##.\n..##."
+  use test.eq "squares" 2u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "four small squares and one large square":
+  let input = b"#.#.#\n.....\n#.#.#\n.....\n#.#.#"
+  use test.eq "squares" 5u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "fully planted map":
+  let input = b"#####\n#####\n#####\n#####\n#####"
+  use test.eq "squares" 30u64 (solve (&input[0..input.length]))
+
+@[test.suite]
+test "square crosses a word boundary":
+  let input = b"...............................................................##\n...............................................................##"
+  use test.eq "square count" 1u64 (solve (&input[0..input.length]))
